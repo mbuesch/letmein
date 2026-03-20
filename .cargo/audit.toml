@@ -1,0 +1,13 @@
+# -*- coding: utf-8 -*-
+
+[advisories]
+ignore = [
+    # paste is unmaintained
+    "RUSTSEC-2024-0436",
+    # proc-macro-error is unmaintained
+    "RUSTSEC-2024-0370",
+    # dioxus gui stack depends on an unsound version of glib
+    "RUSTSEC-2024-0429",
+]
+
+# vim: ts=4 sw=4 expandtab

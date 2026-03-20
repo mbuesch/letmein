@@ -56,9 +56,9 @@ cd "$basedir" || die "cd basedir failed."
 export LETMEIN_CONF_PREFIX="/opt/letmein"
 
 if [ $hickory_resolver -eq 0 ]; then
-    FEATURES="--no-default-features --features libc-resolver,cli"
+    FEATURES="--no-default-features --features libc-resolver,cli,desktop"
 else
-    FEATURES="--no-default-features --features hickory-resolver,cli"
+    FEATURES="--no-default-features --features hickory-resolver,cli,desktop"
 fi
 
 # Debug build and test
@@ -73,15 +73,20 @@ if [ "$release" = "release" -o "$release" = "both" ]; then
         cargo auditable build --release $FEATURES || die "Cargo build (release) failed."
         cargo audit --deny warnings bin \
             target/release/letmein \
+            target/release/letmein-gui \
             target/release/letmeind \
             target/release/letmeinfwd \
             || die "Cargo audit failed."
     else
         cargo build --release $FEATURES || die "Cargo build (release) failed."
     fi
-    check_dynlibs target/release/letmein
-    check_dynlibs target/release/letmeind
-    check_dynlibs target/release/letmeinfwd
+    for p in \
+        target/release/letmein \
+        target/release/letmeind \
+        target/release/letmeinfwd
+    do
+        check_dynlibs "$p"
+    done
 fi
 
 # vim: ts=4 sw=4 expandtab

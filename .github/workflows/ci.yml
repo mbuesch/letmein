@@ -32,18 +32,28 @@ jobs:
     runs-on: ${{ matrix.os.version }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Cache Rust
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.rustup
           key: rustup-${{ matrix.os.version }}-${{ matrix.toolchain.version }}
       - name: Cache Cargo
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.cargo
           key: cargo-${{ matrix.os.version }}-${{ matrix.toolchain.version }}
+
+      # Install dependencies on Linux
+      - if : matrix.os.name == 'linux'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+          APT_LISTCHANGES_FRONTEND: none
+        run: |
+          sudo apt-get update -y
+          sudo apt-get remove -y needrestart || true
+          sudo apt-get install -y libglib2.0-dev gir1.2-gdk-3.0-dev libjavascriptcoregtk-4.1-dev libsoup-3.0-dev libwebkit2gtk-4.1-dev libxdo-dev
 
       # Install toolchain
       - run: rustup update ${{ matrix.toolchain.version }}
@@ -53,10 +63,54 @@ jobs:
       - if: matrix.os.name == 'linux' && matrix.toolchain.name == 'nightly'
         run: rustup component add rust-src miri
 
+      # Install Android SDK
+      - uses: actions/setup-java@v5
+        if: matrix.os.name == 'linux' && matrix.toolchain.name == 'stable'
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Setup Android SDK
+        if: matrix.os.name == 'linux' && matrix.toolchain.name == 'stable'
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '16111833'
+      # Install Android NDK
+      - uses: nttld/setup-ndk@v1
+        if: matrix.os.name == 'linux' && matrix.toolchain.name == 'stable'
+        id: setup-ndk
+        with:
+          ndk-version: 'r30'
+          link-to-sdk: true
+          add-to-path: true
+      - name: Show Android tools
+        if: matrix.os.name == 'linux' && matrix.toolchain.name == 'stable'
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls -l "$ANDROID_HOME"
+          echo "$ANDROID_HOME/build-tools"
+          ls -l "$ANDROID_HOME/build-tools"
+          BUILD_TOOLS_DIR=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          echo "BUILD_TOOLS_DIR=$BUILD_TOOLS_DIR"
+          ls -l "$BUILD_TOOLS_DIR"
+          echo "$ANDROID_HOME/cmdline-tools"
+          ls -l "$ANDROID_HOME/cmdline-tools"
+          CMDLINE_TOOLS_DIR=$(ls -d $ANDROID_HOME/cmdline-tools/* | sort -V | tail -1)
+          echo "CMDLINE_TOOLS_DIR=$CMDLINE_TOOLS_DIR/bin"
+          ls -l "$CMDLINE_TOOLS_DIR/bin"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
+          ls -l "$ANDROID_NDK_HOME"
+          echo "SDK Manager location:"
+          find "$ANDROID_HOME" -name sdkmanager
+          echo "apksigner location:"
+          find "$ANDROID_HOME" -name apksigner
+
       # Build
       - if: matrix.os.name == 'linux'
         run: |
-          cargo build --no-default-features --features cli,libc-resolver
+          cargo build --no-default-features --features cli,libc-resolver,desktop
           cargo build
           cargo build --package letmein-systemd --no-default-features
           cargo build --package letmein-systemd --no-default-features --features udp
@@ -87,5 +141,35 @@ jobs:
         run: cargo test --package letmein-conf
       - if: matrix.os.name != 'linux'
         run: cargo test --package letmein-proto
+
+      # Build (Android app)
+      - name: Build Android
+        if: matrix.os.name == 'linux' && matrix.toolchain.name == 'stable'
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: |
+          BUILD_TOOLS_DIR=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          export PATH="$BUILD_TOOLS_DIR:$PATH"
+          ./build-android.sh
+          mkdir letmein-aarch64
+          cp \
+            letmein-aarch64.aab \
+            letmein-aarch64.apk \
+            letmein-aarch64.apk.idsig \
+            letmein-aarch64-unsigned.aab \
+            letmein-aarch64-unsigned.apk \
+            install-android.sh \
+            scripts/android-connect-tcpip.sh \
+            letmein-aarch64/
+
+      - uses: actions/upload-artifact@v7
+        if: matrix.os.name == 'linux' && matrix.toolchain.name == 'stable'
+        with:
+          name: letmein-android-app-aarch64
+          path: letmein-aarch64
+          retention-days: 90
+          if-no-files-found: 'error'
+          compression-level: 6
 
 # vim: ts=2 sw=2 expandtab
