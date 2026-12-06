@@ -32,15 +32,15 @@ jobs:
     runs-on: ${{ matrix.os.version }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Cache Rust
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.rustup
           key: rustup-${{ matrix.os.version }}-${{ matrix.toolchain.version }}
       - name: Cache Cargo
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.cargo
           key: cargo-${{ matrix.os.version }}-${{ matrix.toolchain.version }}
@@ -56,7 +56,7 @@ jobs:
       # Build
       - if: matrix.os.name == 'linux'
         run: |
-          cargo build --no-default-features --features cli,libc-resolver
+          ./build.sh --debug
           cargo build
           cargo build --package letmein-systemd --no-default-features
           cargo build --package letmein-systemd --no-default-features --features udp
